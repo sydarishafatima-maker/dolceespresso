@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Dolcé Espresso Admin</title>
+<style>*{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;background:#f8f1e6;color:#2c0c03}
+nav{background:#2c0c03;padding:1rem;display:flex;gap:.5rem;flex-wrap:wrap}main{padding:1rem;max-width:900px}
+@media(min-width:760px){body{display:grid;grid-template-columns:200px 1fr;min-height:100vh}nav{flex-direction:column;flex-wrap:nowrap}}
+button,input,select,textarea{font:inherit;padding:.55rem;border:1px solid #c9ab78;border-radius:8px;background:#fff;color:#2c0c03;max-width:100%}button{cursor:pointer;background:#c9ab78}
+.card{background:#fff;border:1px solid #d9c1a0;border-radius:14px;padding:1rem;margin-bottom:1rem}label{display:block;margin:.5rem 0}textarea{width:100%}#msg{position:fixed;bottom:1rem;right:1rem;background:#2c0c03;color:#fff;padding:.7rem 1rem;border-radius:8px}#msg:empty{display:none}[hidden]{display:none!important}</style></head><body>
+<nav hidden><button data-v="home">Dashboard</button><button data-v="menu">Menu & prices</button><button data-v="hours">Hours</button><button data-v="orders">Orders</button><button id="out">Log out</button></nav>
+<main><div id="login" class="card"><h2>Admin login</h2><input id="pw" type="password" placeholder="Password"> <button id="go">Log in</button></div><div id="view"></div></main><div id="msg" role="status"></div>
+<script>
+const API='https://script.google.com/macros/s/AKfycbyO6h_jkhiQ0lA-yzqaSX8je80KBwe8uv2XhHJUYDXk12EyM8rftn5ZL0B-kaeQvB9fUQ/exec',$=i=>document.getElementById(i),DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],ST=['Pending','Paid','Preparing','Ready','Completed','Cancelled'];
+let token=sessionStorage.getItem('t'),data,view='home';
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+async function api(body){$('msg').textContent='Loading…';try{const r=await(await fetch(API,{method:'POST',body:JSON.stringify({...body,token})})).json();
+if(r.error){$('msg').textContent=r.error;if(r.error.includes('log in'))logout();return}
+if(r.token){token=r.token;sessionStorage.setItem('t',token);return api({action:'data'})}
+data=r;$('msg').textContent=body.action==='data'?'':'Saved';setTimeout(()=>$('msg').textContent='',2000);render()}catch(e){$('msg').textContent='Could not connect. Try again.'}}
+function logout(){sessionStorage.removeItem('t');token=null;$('view').innerHTML='';$('login').hidden=false;document.querySelector('nav').hidden=true}
+const card=(a,b)=>`<div class="card">${a}<h2>${b}</h2></div>`;
+function render(){$('login').hidden=true;document.querySelector('nav').hidden=false;const c=data.config,o=data.orders,v=$('view');
+if(view==='home'){const t=o.filter(x=>x.today&&x.status!=='Cancelled'),n=s=>c.sizes.filter(x=>x.status===s).length,day=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Karachi'})).getDay();
+v.innerHTML=card('Bookings today',!c.closed&&c.book.includes(day)?'Open':'Closed')+card('Today’s orders',t.length)+card('Today’s order value','Rs '+t.reduce((a,x)=>a+Number(x.total),0))+card('Sizes: available / sold out / hidden',`${n('available')} / ${n('soldout')} / ${n('hidden')}`)}
+if(view==='menu')v.innerHTML=`<label>Description<textarea id="desc" rows="4">${esc(c.desc)}</textarea></label>`+c.sizes.map((s,i)=>`<div class="card"><label>Name <input id="n${i}" value="${esc(s.name)}"></label><label>Size <input id="m${i}" value="${esc(s.ml)}"></label><label>Price Rs <input id="p${i}" type="number" min="1" value="${s.price}"></label><label>Offer price Rs (0 = no offer) <input id="s${i}" type="number" min="0" value="${s.sale}"></label><label>Status <select id="a${i}">${['available','soldout','hidden'].map(x=>`<option ${x===s.status?'selected':''}>${x}</option>`).join('')}</select></label></div>`).join('')+'<button id="save">Save changes</button>';
+if(view==='hours')v.innerHTML=`<div class="card"><label><input type="checkbox" id="closed" ${c.closed?'checked':''}> Temporarily closed / vacation</label><label>Closure message <input id="notice" value="${esc(c.notice)}"></label></div><div class="card"><b>Booking days</b>${DAYS.map((d,i)=>`<label><input type="checkbox" class="bk" value="${i}" ${c.book.includes(i)?'checked':''}> ${d}</label>`).join('')}</div><div class="card"><b>Pickup and delivery time (blank = off)</b>${DAYS.map((d,i)=>`<label>${d} <input class="sv" data-d="${i}" value="${esc(c.serve[i])}"></label>`).join('')}</div><label>Holiday dates off (YYYY-MM-DD, comma separated) <input id="hol" value="${esc(c.holidays.join(', '))}"></label><button id="save">Save changes</button>`;
+if(view==='orders')v.innerHTML=o.map(x=>`<div class="card"><b>#${esc(x.no)} ${esc(x.name)}</b> · Rs ${esc(x.total)}<br>${esc(x.phone)}<br>${esc(x.mode)}: ${esc(x.address)}<br>${esc(x.when)}<br>${x.qty.map((q,i)=>q?esc(q+' × '+c.sizes[i].name):'').filter(Boolean).join(', ')}<br>${esc(x.note)}<br><select data-row="${x.row}">${ST.map(s=>`<option ${s===x.status?'selected':''}>${s}</option>`).join('')}</select></div>`).join('')||'No orders yet.'}
+$('view').onclick=e=>{if(e.target.id!=='save')return;const c=structuredClone(data.config);
+if(view==='menu'){c.desc=$('desc').value;c.sizes=c.sizes.map((s,i)=>({name:$('n'+i).value,ml:$('m'+i).value,price:+$('p'+i).value,sale:+$('s'+i).value,status:$('a'+i).value}))}
+else{c.closed=$('closed').checked;c.notice=$('notice').value;c.book=[...document.querySelectorAll('.bk:checked')].map(x=>+x.value);c.serve={};document.querySelectorAll('.sv').forEach(x=>{if(x.value.trim())c.serve[x.dataset.d]=x.value.trim()});c.holidays=$('hol').value.split(',').map(x=>x.trim()).filter(Boolean)}
+api({action:'save',config:c})};
+$('view').onchange=e=>{const s=e.target,row=+s.dataset.row;if(!row)return;if(s.value==='Cancelled'&&!confirm('Cancel this order?'))return render();api({action:'status',row,status:s.value})};
+document.querySelector('nav').onclick=e=>{const b=e.target;if(b.id==='out')return logout();if(b.dataset.v){view=b.dataset.v;api({action:'data'})}};
+$('go').onclick=()=>api({action:'login',password:$('pw').value});$('pw').onkeydown=e=>{if(e.key==='Enter')$('go').click()};
+if(token)api({action:'data'});
+</script></body></html>

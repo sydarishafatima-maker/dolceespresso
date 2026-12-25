@@ -62,7 +62,7 @@ footer{background:var(--esp);color:var(--ivory);padding:3rem 7vw}
 <label>Pickup or delivery<select name="mode"><option>Delivery</option><option>Pickup</option></select></label>
 <p id="pick" hidden style="margin-top:.8rem">Pickup location: North Nazimabad, Block B, Karachi</p>
 <label id="addr">Delivery address in Karachi<textarea name="address" required></textarea></label>
-<label>Day (after 5 PM)<select name="day" id="day"></select></label>
+<label>Day and time<select name="day" id="day"></select></label>
 <label>Payment<select name="pay"><option>Bank transfer</option></select></label><small style="display:block;margin-top:.3rem">Made to order only, so we take payment in advance by bank transfer.</small><p style="margin-top:.8rem;padding:.8rem;border:1px solid var(--champ);border-radius:14px;overflow-wrap:anywhere">NayaPay<br>Name: Husna Jabeen<br>Account: 03132243778<br>IBAN: PK59NAYA1234503132243778<br><small>Please send your payment screenshot on WhatsApp with your order.</small></p>
 <label>Special instructions<textarea name="note"></textarea></label><br>
 <button class="fill" id="send">BRING MY DOLCÉ!</button><p id="status" role="status"></p></form><div id="done"></div></aside>
@@ -74,7 +74,7 @@ const S=[['Petite','150ml',400],['Signature','250ml',600],['Grande','300ml',800]
 const $=id=>document.getElementById(id);let sel=1,q=1,cart=[0,0,0];
 try{const c=JSON.parse(localStorage.getItem('dolce'));if(Array.isArray(c)&&c.length===3)cart=c.map(n=>+n||0)}catch(e){}
 const today=()=>new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Karachi'}));
-const isOpen=()=>[1,2,3,4].includes(today().getDay());
+let isOpen=()=>[1,2,3,4].includes(today().getDay());
 function sizes(){$('sizes').innerHTML=S.map((s,i)=>`<button aria-pressed="${i===sel}" data-i="${i}">${s[0]} (${s[1].toUpperCase()})<br><b>Rs ${s[2]}</b></button>`).join('')}
 function draw(){try{localStorage.setItem('dolce',JSON.stringify(cart))}catch(e){}
 $('count').textContent=cart.reduce((a,b)=>a+b);
@@ -94,7 +94,7 @@ $('form').onsubmit=e=>{e.preventDefault();$('status').textContent='';
 if(!isOpen())return $('status').textContent='Bookings open Monday to Thursday.';
 if(!cart.some(n=>n))return $('status').textContent='Add a dessert to your cart first.';
 const f=Object.fromEntries(new FormData(e.target));
-const t=['*New Dolcé Espresso order*',...cart.map((n,i)=>n?`${n} × ${S[i][0]} ${S[i][1]}: Rs ${n*S[i][2]}`:'').filter(Boolean),`Subtotal: Rs ${cart.reduce((a,n,i)=>a+n*S[i][2],0)}`,'',`Name: ${f.name}`,`Phone: ${f.phone}`,`${f.mode}: ${f.day}, after 5 PM`,f.mode==='Delivery'?`Address: ${f.address}`:'Pickup from: North Nazimabad, Block B',`Payment: ${f.pay}`,f.note?`Note: ${f.note}`:''].filter((x,i)=>x||i<6).join('\n');
+const t=['*New Dolcé Espresso order*',...cart.map((n,i)=>n?`${n} × ${S[i][0]} ${S[i][1]}: Rs ${n*S[i][2]}`:'').filter(Boolean),`Subtotal: Rs ${cart.reduce((a,n,i)=>a+n*S[i][2],0)}`,'',`Name: ${f.name}`,`Phone: ${f.phone}`,`${f.mode}: ${f.day}`,f.mode==='Delivery'?`Address: ${f.address}`:'Pickup from: North Nazimabad, Block B',`Payment: ${f.pay}`,f.note?`Note: ${f.note}`:''].filter((x,i)=>x||i<6).join('\n');
 if(SHEET_URL&&t!==last){last=t;fetch(SHEET_URL,{method:'POST',mode:'no-cors',keepalive:true,body:JSON.stringify({...f,qty:cart})}).catch(()=>{last=''})}
 const done=$('done');done.innerHTML='<div id="msg"></div>';$('msg').textContent=t;
 if(WHATSAPP){const a=document.createElement('a');a.className='btn fill';a.href=`whatsapp://send?phone=${WHATSAPP}&text=${encodeURIComponent(t)}`;a.textContent='Send your order to WhatsApp';const w=document.createElement('a');w.href=`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(t)}`;w.target='_blank';w.rel='noopener';w.textContent='WhatsApp didn’t open? Tap here';w.style.cssText='display:block;margin-top:1rem';done.append(a,w);if(/claude/.test(location.hostname)){a.href=w.href;a.target='_blank';a.rel='noopener';w.remove()}}
@@ -152,4 +152,18 @@ footer{text-align:center;padding-block:5rem;border-top:1px solid #c9ab7855}foote
 #count{display:grid;place-items:center;width:1.9rem;height:1.9rem;border-radius:50%;background:#c9ab78;color:#2c0c03;font-family:Jost,sans-serif;letter-spacing:0}
 #close{display:grid;place-items:center;width:2.6rem;height:2.6rem;margin-bottom:1rem;padding:0;border-radius:50%;font:300 1.7rem/1 Jost,sans-serif}
 </style>
+<script>
+if(SHEET_URL)fetch(SHEET_URL).then(r=>r.json()).then(c=>{
+c.sizes.forEach((s,i)=>{S[i]=[s.name,s.ml,s.sale||s.price];if(s.status!=='available')cart[i]=0});
+const ok=i=>c.sizes[i].status==='available';if(!ok(sel))sel=c.sizes.findIndex((s,i)=>ok(i));
+const x=v=>String(v).replace(/[<>&"]/g,m=>'&#'+m.charCodeAt(0)+';');
+sizes=()=>{$('sizes').innerHTML=c.sizes.map((s,i)=>s.status==='hidden'?'':`<button data-i="${i}" aria-pressed="${i===sel}" ${ok(i)?'':'disabled style="opacity:.5"'}>${x(s.name)} (${x(s.ml).toUpperCase()})<br>${s.sale?`<s>Rs ${s.price}</s> `:''}<b>Rs ${s.sale||s.price}</b>${ok(i)?'':'<br>SOLD OUT'}</button>`).join('')};
+$('add').disabled=sel<0;sizes();draw();
+document.querySelector('#shop h2').nextElementSibling.textContent=c.desc;
+$('day').innerHTML='';for(let i=1;i<15&&$('day').length<3;i++){const d=today();d.setDate(d.getDate()+i);const iso=d.toLocaleDateString('en-CA'),t=c.serve[d.getDay()];if(t&&!c.holidays.includes(iso))$('day').add(new Option(d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})+' | '+t))}
+isOpen=()=>!c.closed&&c.book.includes(today().getDay())&&$('day').length>0;
+const open=isOpen();$('send').disabled=!open;$('send').style.opacity=open?1:.5;$('status').textContent=open?'':(c.notice||'Bookings are closed today.');
+if(c.closed)$('when').textContent=c.notice||'We are temporarily closed.';
+}).catch(()=>{});
+</script>
 </body></html>
